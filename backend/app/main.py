@@ -3,15 +3,17 @@
 import functools
 import json
 import os
+import sqlite3
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
+from app import storage
 from app.agent import run_agent
 from app.llm import DEFAULT_MODEL, chat
 from app.sources import make_client
-from app.tools import RunState, ToolError, fetch_headlines
+from app.tools import RunState, ToolError, fetch_headlines, record_feedback
 
 app = FastAPI(title="Curator backend")
 
@@ -32,9 +34,18 @@ async def debug_headlines(source: str) -> dict:
             return {"error": str(e)}
 
 
-class RunRequest(BaseModel):
-    question: str = Field(min_length=1, max_length=500)
-    model: str | None = None  # the side panel can override the default model
+class FeedbackRequest(BaseModel):
+    topic: str
+    liked: bool
+
+
+@app.post("/feedback")
+def feedback(req: FeedbackRequest) -> dict:
+    """The panel's up/down arrows. Saves directly, no LLM involved."""
+    try:
+        return record_feedback(req.topic, req.liked)
+    except ToolError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
 
 def ndjson(event: dict) -> str:
@@ -42,12 +53,27 @@ def ndjson(event: dict) -> str:
     return json.dumps(event, ensure_ascii=False) + "\n"
 
 
+@app.get("/latest")
+def latest() -> dict:
+    """The last run that published a feed (or null), plus the user's votes.
+
+    The panel calls this when it opens, so reopening shows the saved feed
+    instead of running the agent again.
+    """
+    try:
+        return {"run": storage.load_last_run(), "votes": storage.load_votes()}
+    except sqlite3.Error:
+        return {"run": None, "votes": {}}
+
+
 @app.post("/run")
-async def run(req: RunRequest) -> StreamingResponse:
+async def run() -> StreamingResponse:
     """Run the agent and stream every step as a line of JSON.
 
-    If the panel closes, the connection drops and Starlette cancels this
-    generator, which stops the run.
+    When the feed is published, the whole run is saved to SQLite *before*
+    the feed event is sent, so it's kept even if the panel closes right then.
+    If the panel closes earlier, the connection drops, Starlette cancels this
+    generator, the run stops, and the previously saved run stays as it was.
     """
 
     async def events():
@@ -58,12 +84,20 @@ async def run(req: RunRequest) -> StreamingResponse:
                 "message": "OPENROUTER_API_KEY is not set. Add it to .env and restart docker compose.",
             })
             return
-        model = req.model or os.environ.get("DEFAULT_MODEL") or DEFAULT_MODEL
-        yield ndjson({"type": "start", "model": model, "question": req.question})
+        model = os.environ.get("DEFAULT_MODEL") or DEFAULT_MODEL
+        start = {"type": "start", "model": model}
+        log = [start]
+        yield ndjson(start)
 
         async with make_client() as http:
             call_llm = functools.partial(chat, http, api_key, model)
-            async for event in run_agent(req.question, call_llm, http):
+            async for event in run_agent(call_llm, http):
+                log.append(event)
+                if event["type"] == "feed":
+                    try:
+                        storage.save_last_run(log)
+                    except sqlite3.Error:
+                        pass  # the feed is still shown, just not kept
                 yield ndjson(event)
 
     return StreamingResponse(events(), media_type="application/x-ndjson")

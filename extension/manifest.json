@@ -12,6 +12,10 @@
   "background": {
     "service_worker": "background.js"
   },
-  "permissions": ["sidePanel"],
-  "host_permissions": ["http://127.0.0.1:8000/*"]
+  "permissions": [
+    "sidePanel"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:8000/*"
+  ]
 }

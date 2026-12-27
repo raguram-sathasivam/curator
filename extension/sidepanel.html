@@ -6,25 +6,36 @@
     <link rel="stylesheet" href="sidepanel.css" />
   </head>
   <body>
-    <h1>Curator</h1>
-    <p id="status">backend: checking…</p>
+    <header class="top">
+      <div class="masthead">
+        <span class="eyebrow">The Daily Feed</span>
+        <h1>Curator</h1>
+        <div id="today" class="today"></div>
+      </div>
+      <span id="status" class="status-dot" title="backend: checking…"></span>
+    </header>
 
-    <form id="ask">
-      <input id="question" value="What did I miss today?" maxlength="500" required />
-      <button type="submit" id="ask-btn">Ask</button>
-    </form>
+    <button id="run" class="primary" type="button">Curate today's feed</button>
 
-    <p id="error" hidden></p>
+    <div id="progress" class="progress" hidden>
+      <span class="spinner"></span>
+      <span id="progress-text"></span>
+    </div>
 
-    <section id="feed-section" hidden>
-      <h2>Your feed</h2>
-      <ol id="feed"></ol>
-    </section>
+    <div id="error" class="error" hidden></div>
 
-    <section id="chain-section" hidden>
-      <h2>Reasoning chain</h2>
-      <ol id="chain"></ol>
-    </section>
+    <div id="empty" class="empty">
+      <div class="empty-frame"></div>
+      <p>The gallery is empty.</p>
+      <p class="muted">Curate today's feed from your sources, chosen for your interests.</p>
+    </div>
+
+    <ol id="feed" class="feed"></ol>
+
+    <details id="chain-box" class="chain-box" hidden>
+      <summary>Curator's notebook <span id="chain-count" class="muted"></span></summary>
+      <ol id="chain" class="chain"></ol>
+    </details>
 
     <script type="module" src="sidepanel.js"></script>
   </body>

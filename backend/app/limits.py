@@ -4,6 +4,7 @@ MAX_LLM_CALLS = 12                     # LLM calls per run; the run stops after 
 MAX_HEADLINES_PER_SOURCE = 20          # headlines the LLM sees from one source
 MAX_TITLE_CHARS = 200                  # longer titles are cut before the LLM sees them
 MAX_FEED_STORIES = 10                  # stories in the final feed
+RECENT_DAYS = 3                        # stories older than this need to be exceptionally relevant
 MAX_REASON_CHARS = 200                 # the one-line reason per story
 MAX_ARTICLE_CHARS = 3000               # article text the LLM gets from read_article
 MAX_ARTICLE_DOWNLOAD_BYTES = 2_000_000 # stop downloading a page after this much
