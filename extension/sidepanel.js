@@ -41,6 +41,9 @@ function el(tag, className, text) {
 function summarizeResult(result) {
   if (result.error) return `error: ${result.error}`;
   if (result.headlines) return `${result.headlines.length} headlines from ${result.source}`;
+  if (result.topics) return `${result.topics.length} topics, ${result.likes.length} likes, ${result.dislikes.length} dislikes`;
+  if (result.text !== undefined) return `${result.text.length} chars from the ${result.from}${result.truncated ? " (cut)" : ""}`;
+  if (result.saved) return `saved: ${result.liked ? "more" : "less"} "${result.saved}"`;
   if (result.published !== undefined) return `published ${result.published} stories`;
   return "ok";
 }

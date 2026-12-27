@@ -1,8 +1,4 @@
-"""The user's default interests.
-
-Milestone 3: these go straight into the system prompt.
-Milestone 4: the get_my_interests tool returns them (plus saved feedback).
-"""
+"""The user's default interests. get_my_interests returns them, plus saved feedback."""
 
 DEFAULT_INTERESTS = [
     "AI agents and agentic engineering",
