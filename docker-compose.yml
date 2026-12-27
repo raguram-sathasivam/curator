@@ -10,3 +10,15 @@ services:
     volumes:
       # SQLite database (likes/dislikes) lives here and survives restarts. Gitignored.
       - ./data:/app/data
+
+  # Runs the backend tests: docker compose --profile test run --rm tests
+  # Uses the uv image with dev dependencies; no .env, no network calls in the tests.
+  tests:
+    profiles: ["test"]
+    image: ghcr.io/astral-sh/uv:python3.13-bookworm-slim
+    working_dir: /app
+    volumes:
+      - ./backend:/app
+    environment:
+      UV_PROJECT_ENVIRONMENT: /tmp/venv  # keep the virtualenv out of your folder
+    command: ["uv", "run", "--frozen", "pytest", "-q"]

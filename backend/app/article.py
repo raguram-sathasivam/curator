@@ -70,6 +70,7 @@ async def fetch_page_text(client: httpx.AsyncClient, url: str) -> str:
                 body.extend(chunk)
                 if len(body) >= MAX_ARTICLE_DOWNLOAD_BYTES:
                     break
+            del body[MAX_ARTICLE_DOWNLOAD_BYTES:]  # a chunk can overshoot the cap
             html = bytes(body).decode(resp.encoding or "utf-8", errors="replace")
             return page_text(html) if ctype != "text/plain" else " ".join(html.split())
     raise ArticleError("too many redirects")

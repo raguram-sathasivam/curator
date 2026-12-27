@@ -62,6 +62,35 @@ Rules:
 - If a tool returns an error, read it and adapt (for example, skip a broken source)."""
 
 
+def normalize_tool_calls(tool_calls, step: int) -> list[dict]:
+    """Make every tool call well-formed, so a sloppy reply can't crash the loop.
+
+    Fills in a missing id or name, and turns arguments sent as an object
+    into the JSON string the API expects. Bad names or arguments are then
+    reported back to the LLM by run_tool as normal tool errors.
+    """
+    if not isinstance(tool_calls, list):
+        return []
+    clean = []
+    for i, call in enumerate(tool_calls):
+        if not isinstance(call, dict):
+            continue
+        fn = call.get("function") if isinstance(call.get("function"), dict) else {}
+        args = fn.get("arguments")
+        if args is None or args == "":
+            args = "{}"
+        elif not isinstance(args, str):
+            args = json.dumps(args)
+        clean.append(
+            {
+                "id": call.get("id") or f"call_{step}_{i}",
+                "type": "function",
+                "function": {"name": str(fn.get("name") or "(missing name)"), "arguments": args},
+            }
+        )
+    return clean
+
+
 async def run_agent(call_llm: CallLLM, http: httpx.AsyncClient) -> AsyncIterator[dict]:
     state = RunState()
     messages: list[dict] = [
@@ -79,7 +108,7 @@ async def run_agent(call_llm: CallLLM, http: httpx.AsyncClient) -> AsyncIterator
             return
 
         # 2. Append its reply to the history.
-        tool_calls = reply.get("tool_calls") or []
+        tool_calls = normalize_tool_calls(reply.get("tool_calls"), step)
         assistant = {"role": "assistant", "content": reply.get("content") or ""}
         if tool_calls:
             assistant["tool_calls"] = tool_calls
@@ -96,7 +125,7 @@ async def run_agent(call_llm: CallLLM, http: httpx.AsyncClient) -> AsyncIterator
         # 3b. Run each tool call and append its result to the history.
         for call in tool_calls:
             name = call["function"]["name"]
-            raw_args = call["function"].get("arguments") or "{}"
+            raw_args = call["function"]["arguments"]
             yield {"type": "tool_call", "step": step, "name": name, "arguments": raw_args}
 
             result = await run_tool(state, http, name, raw_args)

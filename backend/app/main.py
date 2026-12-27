@@ -2,6 +2,7 @@
 
 import functools
 import json
+import logging
 import os
 import sqlite3
 
@@ -14,6 +15,8 @@ from app.agent import run_agent
 from app.llm import DEFAULT_MODEL, chat
 from app.sources import make_client
 from app.tools import RunState, ToolError, fetch_headlines, record_feedback
+
+logger = logging.getLogger(__name__)
 
 app = FastAPI(title="Curator backend")
 
@@ -89,15 +92,22 @@ async def run() -> StreamingResponse:
         log = [start]
         yield ndjson(start)
 
-        async with make_client() as http:
-            call_llm = functools.partial(chat, http, api_key, model)
-            async for event in run_agent(call_llm, http):
-                log.append(event)
-                if event["type"] == "feed":
-                    try:
-                        storage.save_last_run(log)
-                    except sqlite3.Error:
-                        pass  # the feed is still shown, just not kept
-                yield ndjson(event)
+        try:
+            async with make_client() as http:
+                call_llm = functools.partial(chat, http, api_key, model)
+                async for event in run_agent(call_llm, http):
+                    log.append(event)
+                    if event["type"] == "feed":
+                        try:
+                            storage.save_last_run(log)
+                        except sqlite3.Error:
+                            logger.exception("could not save the run")  # the feed is still shown
+                    yield ndjson(event)
+        except Exception:  # a bug: end the run with a message instead of a silent cut-off
+            logger.exception("run failed")
+            yield ndjson({
+                "type": "error",
+                "message": "The backend hit an unexpected error. See the docker compose logs.",
+            })
 
     return StreamingResponse(events(), media_type="application/x-ndjson")

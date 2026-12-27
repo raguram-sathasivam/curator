@@ -8,6 +8,7 @@ returns a dict, so a broken tool call never ends the run.
 
 import inspect
 import json
+import logging
 import sqlite3
 from datetime import date
 
@@ -25,6 +26,9 @@ from app.limits import (
     MAX_TITLE_CHARS,
 )
 from app.sources import SOURCES, Story
+
+
+logger = logging.getLogger(__name__)
 
 
 class ToolError(Exception):
@@ -370,3 +374,9 @@ async def run_tool(state: RunState, http: httpx.AsyncClient, name: str, raw_args
         return await tool(state, http, **args)
     except ToolError as e:
         return {"error": str(e)}
+    except Exception as e:  # a bug or something unforeseen: report it, keep the run going
+        logger.exception("tool %s failed", name)
+        return {
+            "error": f"{name} failed unexpectedly ({type(e).__name__}). "
+            "Continue without it or try a different source or story."
+        }

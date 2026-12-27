@@ -382,15 +382,25 @@ async function runAgent() {
     const res = await fetch(`${BACKEND_URL}/run`, { method: "POST" });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
+    let finished = false;
     for await (const event of readEvents(res)) {
       handleEvent(event, counts, true);
+      if (["feed", "error", "stopped"].includes(event.type)) finished = true;
       if (event.type === "feed") {
-        showProgress(`${event.stories.length}`, true);
+        showProgress(`${event.stories.length} pieces on view · hung just now`, true);
       }
+    }
+    if (!finished) {
+      progressEl.hidden = true;
+      showError("The run ended unexpectedly. Check that the backend is still running.");
     }
   } catch (err) {
     progressEl.hidden = true;
-    showError(`Request failed: ${err.message}`);
+    showError(
+      err instanceof TypeError // fetch() throws TypeError when it can't connect
+        ? `Can't reach the backend at ${BACKEND_URL}. Is "docker compose up" running?`
+        : `Request failed: ${err.message}`,
+    );
   } finally {
     runBtn.disabled = false;
     runBtn.textContent = "Re-curate";
