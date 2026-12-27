@@ -80,5 +80,14 @@ async def test_http_error_is_raised_for_the_tool_to_report():
             await sources.fetch_hn(client)
 
 
-def test_all_seven_sources_are_registered():
-    assert list(sources.SOURCES) == ["hn", "lobsters", "thehackernews", "vllm", "physorg", "quanta", "voxeu"]
+def test_all_sources_are_registered():
+    assert list(sources.SOURCES) == [
+        "hn", "lobsters",
+        "simonwillison", "latentspace", "huggingface", "vllm", "chipsandcheese",
+        "lwn",
+        "thehackernews", "projectzero", "krebs",
+        "physorg", "universetoday", "quanta",
+        "ieeerobotics", "hackaday",
+        "voxeu",
+        "lesswrong",
+    ]

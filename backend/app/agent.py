@@ -7,7 +7,7 @@ One run:
         send ALL messages + tool schemas to the LLM
         append the LLM's reply (text and/or tool calls) to messages
         if the reply has tool calls:
-            run each tool, append each result to messages
+            run them (at the same time), append each result to messages
             if publish_feed succeeded: the run is done
         else:
             append a reminder to finish with publish_feed
@@ -21,6 +21,7 @@ run_agent() is an async generator: it yields an event for every step,
 which main.py streams to the side panel so you can watch the chain live.
 """
 
+import asyncio
 import json
 from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import date
@@ -48,7 +49,7 @@ def system_prompt() -> str:
 
 How to work:
 1. Call get_my_interests to learn the user's topics, the topics they liked or disliked (upvoted or downvoted), and the available sources.
-2. Call fetch_headlines for every source. You may request several in one reply.
+2. Call fetch_headlines for every source, all in one reply (they are fetched at the same time).
 3. If a headline is too vague to judge, call read_article on it. Do this sparingly (a few times at most).
 4. Choose up to {MAX_FEED_STORIES} stories this user would care about, most important first.
    Skip topics the user dislikes, and prefer fewer, better stories over filling the list.
@@ -91,6 +92,33 @@ def normalize_tool_calls(tool_calls, step: int) -> list[dict]:
     return clean
 
 
+async def run_tool_calls(state: RunState, http: httpx.AsyncClient, tool_calls: list[dict]) -> list[dict]:
+    """Run one reply's tool calls; return their results in the same order.
+
+    Calls are independent (fetch these sources, read these articles), so they
+    run at the same time: 18 sources take about as long as the slowest one.
+    publish_feed is the exception: it runs afterwards, because it needs the
+    story ids the other calls produce. After a successful publish, any further
+    publish_feed calls are skipped.
+    """
+    results: list[dict | None] = [None] * len(tool_calls)
+
+    def run(call):
+        return run_tool(state, http, call["function"]["name"], call["function"]["arguments"])
+
+    parallel = [i for i, c in enumerate(tool_calls) if c["function"]["name"] != "publish_feed"]
+    for i, result in zip(parallel, await asyncio.gather(*(run(tool_calls[i]) for i in parallel))):
+        results[i] = result
+
+    for i, call in enumerate(tool_calls):
+        if results[i] is None:  # a publish_feed call
+            if state.feed is not None:
+                results[i] = {"error": "Skipped: the feed was already published."}
+            else:
+                results[i] = await run(call)
+    return results
+
+
 async def run_agent(call_llm: CallLLM, http: httpx.AsyncClient) -> AsyncIterator[dict]:
     state = RunState()
     messages: list[dict] = [
@@ -122,13 +150,12 @@ async def run_agent(call_llm: CallLLM, http: httpx.AsyncClient) -> AsyncIterator
             yield {"type": "reminder", "step": step, "content": REMINDER}
             continue
 
-        # 3b. Run each tool call and append its result to the history.
+        # 3b. Run the tool calls and append each result to the history.
         for call in tool_calls:
-            name = call["function"]["name"]
-            raw_args = call["function"]["arguments"]
-            yield {"type": "tool_call", "step": step, "name": name, "arguments": raw_args}
-
-            result = await run_tool(state, http, name, raw_args)
+            yield {"type": "tool_call", "step": step, "name": call["function"]["name"],
+                   "arguments": call["function"]["arguments"]}
+        results = await run_tool_calls(state, http, tool_calls)
+        for call, result in zip(tool_calls, results):
             messages.append(
                 {
                     "role": "tool",
@@ -136,12 +163,12 @@ async def run_agent(call_llm: CallLLM, http: httpx.AsyncClient) -> AsyncIterator
                     "content": json.dumps(result, ensure_ascii=False),
                 }
             )
-            yield {"type": "tool_result", "step": step, "name": name, "result": result}
+            yield {"type": "tool_result", "step": step, "name": call["function"]["name"], "result": result}
 
-            # 4. publish_feed succeeded: done.
-            if state.feed is not None:
-                yield {"type": "feed", "stories": state.feed}
-                return
+        # 4. publish_feed succeeded: done.
+        if state.feed is not None:
+            yield {"type": "feed", "stories": state.feed}
+            return
 
     yield {
         "type": "stopped",

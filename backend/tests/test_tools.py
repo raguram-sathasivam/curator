@@ -79,6 +79,23 @@ async def test_headlines_carry_age_and_tags(monkeypatch):
     assert headline["age_days"] == 2 and headline["tags"] == ["rust"] and headline["points"] == 5
 
 
+async def test_quiet_sources_send_only_a_few_older_headlines(monkeypatch):
+    old = (date.today() - timedelta(days=10)).isoformat()
+    new = (date.today() - timedelta(days=1)).isoformat()
+    stories = (
+        [Story(source="fake", title=f"new {i}", url="https://e.com", published=new) for i in range(2)]
+        + [Story(source="fake", title=f"old {i}", url="https://e.com", published=old) for i in range(10)]
+        + [Story(source="fake", title="undated", url="https://e.com")]
+    )
+    monkeypatch.setitem(sources.SOURCES, "fake", ("Fake", fake_fetch(stories)))
+    result = await call(RunState(), "fetch_headlines", '{"source": "fake"}')
+
+    titles = [h["title"] for h in result["headlines"]]
+    assert titles == ["new 0", "new 1", "old 0", "old 1", "old 2", "undated"]  # undated counts as recent
+    assert result["older_omitted"] == 7
+    assert [h["id"] for h in result["headlines"]] == [f"fake:{i}" for i in range(1, 7)]  # ids stay consecutive
+
+
 @pytest.mark.parametrize(
     ("exc", "expected"),
     [

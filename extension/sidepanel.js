@@ -114,7 +114,10 @@ function showError(message) {
 
 function summarizeResult(result) {
   if (result.error) return `error: ${result.error}`;
-  if (result.headlines) return `${result.headlines.length} headlines from ${result.source}`;
+  if (result.headlines) {
+    const older = result.older_omitted ? ` (${result.older_omitted} older left out)` : "";
+    return `${result.headlines.length} headlines from ${result.source}${older}`;
+  }
   if (result.topics) return `${result.topics.length} topics, ${result.likes.length} liked, ${result.dislikes.length} disliked`;
   if (result.text !== undefined) return `${result.text.length} chars from the ${result.from}${result.truncated ? " (cut)" : ""}`;
   if (result.published !== undefined) return `published ${result.published} stories`;
@@ -325,11 +328,16 @@ function handleEvent(event, counts, live) {
   switch (event.type) {
     case "llm_call":
       counts.llm = event.step;
+      counts.fetches = 0;
       if (live) showProgress("Deliberating…");
       break;
     case "tool_call":
       counts.tools += 1;
-      if (live) showProgress(friendlyStep(event));
+      // One reply's tool calls run at the same time, so sum up the fetches.
+      if (event.name === "fetch_headlines") counts.fetches = (counts.fetches ?? 0) + 1;
+      if (live) {
+        showProgress(counts.fetches > 1 ? `Visiting ${counts.fetches} sources…` : friendlyStep(event));
+      }
       break;
     case "tool_result":
       if (event.result.sources) sourceNames = event.result.sources;

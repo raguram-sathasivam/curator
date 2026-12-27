@@ -12,4 +12,6 @@ DEFAULT_INTERESTS = [
     "Physics: major breakthroughs only",
     "Economics: an occasional standout story",
     "Other science breakthroughs",
+    "AI alignment, AI safety and rationality: standout essays and research (LessWrong)",
+    "Hardware and robotics, as a newcomer: approachable explainers and notable milestones, not specialist papers",
 ]

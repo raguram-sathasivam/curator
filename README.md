@@ -11,7 +11,7 @@ An LLM can't do this on its own: it doesn't know today's headlines and would inv
 │ • live reasoning chain   │   GET /latest · POST /feedback       │ • 4 tools · SQLite               │
 │ • feed + up/down votes   │                                      └──────┬──────────────┬────────────┘
 └──────────────────────────┘                                             │              │
-                                                              OpenRouter (LLM)   7 news sources + articles
+                                                              OpenRouter (LLM)   18 news sources + articles
 ```
 
 - **UI:** plain JavaScript, Manifest V3 side panel, no build step (`extension/`).
@@ -60,7 +60,7 @@ repeat at most 12 times:
     send ALL messages + the tool schemas to the LLM
     append the LLM's reply (text and/or tool calls) to messages
     if the reply has tool calls:
-        run each one; append each result to messages (role "tool", linked by tool_call_id)
+        run them at the same time; append each result to messages (role "tool", linked by tool_call_id)
         if publish_feed succeeded → done
     else:
         append a reminder: "finish by calling publish_feed"
@@ -70,7 +70,8 @@ ran out of steps → stop without a feed
 - **Why the whole history every time?** The model has no memory between calls. Everything it knows comes from `messages`: the question, the sources it already fetched, the headline ids, and its own earlier mistakes. That's why the chain shows *"LLM call 3, sending 15 messages"*, and the count grows with each step.
 - **Why it can't invent stories.** `fetch_headlines` gives each headline an id (`hn:3`, `lobsters:7`) and keeps the real story in a per-run table (`RunState`). The model sees only ids and titles, and refers to stories by id. `publish_feed` looks each id up, rejects unknown ones with a message saying which ids were wrong, and fills in the real title and link itself.
 - **Errors don't end the run.** Every tool call goes through `run_tool()`, which always returns a dict: either the result or `{"error": "...what went wrong and what to do next"}`. The model reads the error and adapts, for example by skipping a broken source. Only an LLM failure ends the run, because the loop can't continue without the LLM.
-- **A typical run** takes 4–6 LLM calls: `get_my_interests` → `fetch_headlines` for all 7 sources (several calls in one reply) → maybe a `read_article` or two → `publish_feed`.
+- **Tool calls in one reply run at the same time** (`run_tool_calls`), so fetching 18 sources takes about as long as the slowest one, not the sum. `publish_feed` is the exception: it runs after the others, because it needs the ids they produce. Results go into `messages` in the original order.
+- **A typical run** takes 4–6 LLM calls: `get_my_interests` → `fetch_headlines` for all 18 sources in one reply → maybe a `read_article` or two → `publish_feed`.
 
 ---
 
@@ -79,7 +80,7 @@ ran out of steps → stop without a feed
 | Tool | Arguments | Returns | Example errors (sent back to the LLM) |
 |---|---|---|---|
 | `get_my_interests` | — | Default topics, liked/disliked topics from votes, source names | — (still works if the database is unavailable) |
-| `fetch_headlines` | `source`: one of the 7 keys | Up to 20 headlines: `id`, `title`, `published`, `age_days`, Lobsters `tags`, `points`, `comments` | *Unknown source 'reddit'. Valid sources: hn, lobsters, …* · *Source 'voxeu' answered HTTP 503. Skip it and continue with the other sources.* |
+| `fetch_headlines` | `source`: one of the 18 keys | Every recent headline (≤ 3 days, up to 20) plus at most 3 older ones, each with `id`, `title`, `published`, `age_days`, Lobsters `tags`, `points`, `comments`; `older_omitted` counts what was left out | *Unknown source 'reddit'. Valid sources: hn, lobsters, …* · *Source 'voxeu' answered HTTP 503. Skip it and continue with the other sources.* |
 | `read_article` | `id` (never a URL) | Up to 3,000 chars of page text, or the feed's summary if the page can't be read | *Unknown story id 'hn:99'…* · *Could not open the article (HTTP 403). Judge this story by its headline instead.* |
 | `publish_feed` | `stories`: up to 10 × `{id, reason, topic}` | Ends the run; code fills in titles and links | *Unknown story ids: hn:99. Use only ids returned by fetch_headlines…* · *Too many stories (12)…* · *Story hn:3 needs a short 'topic'…* |
 
@@ -89,15 +90,26 @@ ran out of steps → stop without a feed
 
 ## Sources
 
-| Key | Source | Format |
-|---|---|---|
-| `hn` | Hacker News front page | Algolia JSON |
-| `lobsters` | Lobsters hottest (with topic tags) | JSON |
-| `thehackernews` | The Hacker News | RSS |
-| `vllm` | vLLM Blog | RSS |
-| `physorg` | Phys.org Space | RSS |
-| `quanta` | Quanta Magazine | RSS |
-| `voxeu` | VoxEU (CEPR) | RSS |
+| Key | Source | Topic | Format |
+|---|---|---|---|
+| `hn` | Hacker News front page | general tech | Algolia JSON |
+| `lobsters` | Lobsters hottest (with topic tags) | general tech | JSON |
+| `simonwillison` | Simon Willison's Weblog | AI agents, LLM tools | Atom |
+| `latentspace` | Latent Space | AI engineering | RSS |
+| `huggingface` | Hugging Face Blog | open models, inference | RSS |
+| `vllm` | vLLM Blog | LLM serving | RSS |
+| `chipsandcheese` | Chips and Cheese | CPU/GPU architecture | RSS |
+| `lwn` | LWN.net | Linux kernel, eBPF | RSS |
+| `thehackernews` | The Hacker News | security news | RSS |
+| `projectzero` | Google Project Zero | vulnerability research | Atom |
+| `krebs` | Krebs on Security | security journalism | RSS |
+| `physorg` | Phys.org Space | space | RSS |
+| `universetoday` | Universe Today | space, astronomy | RSS |
+| `quanta` | Quanta Magazine | science, maths, physics | RSS |
+| `ieeerobotics` | IEEE Spectrum Robotics | robotics | RSS |
+| `hackaday` | Hackaday | hardware | RSS |
+| `voxeu` | VoxEU (CEPR) | economics | RSS |
+| `lesswrong` | LessWrong front page, posts with 30+ karma | AI alignment, rationality | RSS |
 
 Adding an RSS source takes one line in `SOURCES` (`backend/app/sources.py`). Reddit and X are left out on purpose: Reddit's public feeds have closed, and X charges for API reads.
 
@@ -128,7 +140,7 @@ All limits are in `backend/app/limits.py`:
 | Limit | Value |
 |---|---|
 | LLM calls per run | 12 (then the run stops without a feed) |
-| Headlines per source | 20 |
+| Headlines per source | 20, of which at most 3 older than 3 days (so quiet blogs send just a few) |
 | Title length | 200 chars |
 | Stories in the feed | 10 |
 | Recent stories | ≤ 3 days old; older only if exceptionally relevant (`age_days` is computed in code) |
@@ -151,12 +163,12 @@ All limits are in `backend/app/limits.py`:
 docker compose --profile test run --rm tests
 ```
 
-This runs 74 pytest tests in a throwaway container. They make no network calls (sources and the LLM are faked with `httpx.MockTransport` and a scripted LLM) and don't need `.env`.
+This runs 77 pytest tests in a throwaway container. They make no network calls (sources and the LLM are faked with `httpx.MockTransport` and a scripted LLM) and don't need `.env`.
 
 | File | Covers |
 |---|---|
-| `test_agent.py` | The history grows on every call; every step becomes an event; invented ids are rejected and the LLM retries; reminder after a text reply; the step limit; LLM failure; broken sources and malformed tool calls don't end the run |
-| `test_tools.py` | Each tool's checks, limits and error messages; `run_tool`'s handling of bad calls; feedback validation |
+| `test_agent.py` | The history grows on every call; every step becomes an event; tool calls in one reply run at the same time, with `publish_feed` after them; invented ids are rejected and the LLM retries; reminder after a text reply; the step limit; LLM failure; broken sources and malformed tool calls don't end the run |
+| `test_tools.py` | Each tool's checks, limits and error messages (including the older-headline cap); `run_tool`'s handling of bad calls; feedback validation |
 | `test_sources.py` | HN, Lobsters and RSS parsers on canned data (HTML stripped, missing fields, fallbacks) |
 | `test_article.py` | Private, local and non-http URLs blocked, including through a redirect; non-HTML refused; download cap; text extraction |
 | `test_llm.py` | Retries, readable errors (401/402/400/5xx), errors inside a 200 reply, key never in an error |
@@ -179,7 +191,7 @@ backend/
     agent.py              the agent loop and the system prompt
     llm.py                one OpenRouter call, with retry and readable errors
     tools.py              the 4 tools, their schemas, run_tool()
-    sources.py            the 7 sources and their parsers
+    sources.py            the 18 sources and their parsers
     article.py            safe page fetching and text extraction
     storage.py            SQLite: feedback and the last run
     interests.py          my default interests

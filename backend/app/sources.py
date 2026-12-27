@@ -146,11 +146,30 @@ def rss_fetcher(key: str, url: str):
 
 # key -> (display name, fetch function)
 SOURCES = {
+    # General tech front pages
     "hn": ("Hacker News", fetch_hn),
     "lobsters": ("Lobsters", fetch_lobsters),
-    "thehackernews": ("The Hacker News", rss_fetcher("thehackernews", "https://feeds.feedburner.com/TheHackersNews")),
+    # AI agents & inference
+    "simonwillison": ("Simon Willison", rss_fetcher("simonwillison", "https://simonwillison.net/atom/everything/")),
+    "latentspace": ("Latent Space", rss_fetcher("latentspace", "https://www.latent.space/feed")),
+    "huggingface": ("Hugging Face Blog", rss_fetcher("huggingface", "https://huggingface.co/blog/feed.xml")),
     "vllm": ("vLLM Blog", rss_fetcher("vllm", "https://vllm.ai/blog/rss.xml")),
+    "chipsandcheese": ("Chips and Cheese", rss_fetcher("chipsandcheese", "https://chipsandcheese.com/feed/")),
+    # Linux & systems
+    "lwn": ("LWN.net", rss_fetcher("lwn", "https://lwn.net/headlines/rss")),
+    # Security
+    "thehackernews": ("The Hacker News", rss_fetcher("thehackernews", "https://feeds.feedburner.com/TheHackersNews")),
+    "projectzero": ("Google Project Zero", rss_fetcher("projectzero", "https://googleprojectzero.blogspot.com/feeds/posts/default")),
+    "krebs": ("Krebs on Security", rss_fetcher("krebs", "https://krebsonsecurity.com/feed/")),
+    # Space & science
     "physorg": ("Phys.org Space", rss_fetcher("physorg", "https://phys.org/rss-feed/space-news/")),
+    "universetoday": ("Universe Today", rss_fetcher("universetoday", "https://www.universetoday.com/feed/")),
     "quanta": ("Quanta Magazine", rss_fetcher("quanta", "https://www.quantamagazine.org/feed/")),
+    # Hardware & robotics
+    "ieeerobotics": ("IEEE Spectrum Robotics", rss_fetcher("ieeerobotics", "https://spectrum.ieee.org/feeds/topic/robotics.rss")),
+    "hackaday": ("Hackaday", rss_fetcher("hackaday", "https://hackaday.com/blog/feed/")),
+    # Economics
     "voxeu": ("VoxEU", rss_fetcher("voxeu", "https://cepr.org/rss/vox-content")),
+    # AI alignment & rationality. Front page, only posts with 30+ karma: keeps the well-received ones.
+    "lesswrong": ("LessWrong", rss_fetcher("lesswrong", "https://www.lesswrong.com/feed.xml?view=frontpage-rss&karmaThreshold=30")),
 }

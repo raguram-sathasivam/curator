@@ -22,8 +22,10 @@ from app.limits import (
     MAX_FEED_STORIES,
     MAX_FEEDBACK_TOPIC_CHARS,
     MAX_HEADLINES_PER_SOURCE,
+    MAX_OLDER_HEADLINES_PER_SOURCE,
     MAX_REASON_CHARS,
     MAX_TITLE_CHARS,
+    RECENT_DAYS,
 )
 from app.sources import SOURCES, Story
 
@@ -92,17 +94,29 @@ async def fetch_headlines(state: RunState, http: httpx.AsyncClient, source: str)
             "Skip it and continue with the other sources."
         ) from e
 
+    # Keep every recent story (up to the cap) but only a few older ones, so quiet
+    # sources (a blog that posts monthly) don't fill the context with old posts.
+    kept, older_kept, older_omitted = [], 0, 0
+    for story in stories:
+        if len(kept) == MAX_HEADLINES_PER_SOURCE:
+            break
+        age = _age_days(story)
+        if age is not None and age > RECENT_DAYS:
+            if older_kept == MAX_OLDER_HEADLINES_PER_SOURCE:
+                older_omitted += 1
+                continue
+            older_kept += 1
+        kept.append((story, age))
+
     headlines = []
-    for n, story in enumerate(stories[:MAX_HEADLINES_PER_SOURCE], start=1):
+    for n, (story, age) in enumerate(kept, start=1):
         story_id = f"{source}:{n}"
         state.stories[story_id] = story
         headline = {"id": story_id, "title": story.title[:MAX_TITLE_CHARS]}
         if story.published:
             headline["published"] = story.published
-            try:  # computed here so the LLM doesn't have to do date arithmetic
-                headline["age_days"] = (date.today() - date.fromisoformat(story.published)).days
-            except ValueError:
-                pass
+        if age is not None:
+            headline["age_days"] = age
         if story.tags:
             headline["tags"] = story.tags
         if story.points is not None:
@@ -110,7 +124,20 @@ async def fetch_headlines(state: RunState, http: httpx.AsyncClient, source: str)
         if story.comments is not None:
             headline["comments"] = story.comments
         headlines.append(headline)
-    return {"source": source, "headlines": headlines}
+    result = {"source": source, "headlines": headlines}
+    if older_omitted:
+        result["older_omitted"] = older_omitted
+    return result
+
+
+def _age_days(story: Story) -> int | None:
+    """Days since publication, computed here so the LLM doesn't do date arithmetic."""
+    if not story.published:
+        return None
+    try:
+        return (date.today() - date.fromisoformat(story.published)).days
+    except ValueError:
+        return None
 
 
 async def read_article(state: RunState, http: httpx.AsyncClient, id: str) -> dict:
@@ -260,7 +287,10 @@ TOOL_SCHEMAS = [
             "description": (
                 "Fetch recent headlines from one news source. Each headline has an id "
                 "(like 'hn:3') that you must use to refer to it later, plus hints such as "
-                "published date, age_days (0 = today), topic tags (Lobsters), points and comment counts."
+                "published date, age_days (0 = today), topic tags (Lobsters), points and comment counts. "
+                f"Recent headlines (age_days <= {RECENT_DAYS}) are all included; at most "
+                f"{MAX_OLDER_HEADLINES_PER_SOURCE} older ones are, and older_omitted says how many were left out. "
+                "Request several sources in one reply: they are fetched at the same time."
             ),
             "parameters": {
                 "type": "object",

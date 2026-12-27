@@ -1,11 +1,13 @@
 """The hand-written loop: history, ending, limits, and recovering from mistakes."""
 
+import asyncio
+
 import pytest
 
-from app import agent
+from app import agent, sources
 from app.llm import LLMError
 
-from .helpers import ScriptedLLM, tool_call
+from .helpers import ScriptedLLM, fake_fetch, make_stories, tool_call
 
 pytestmark = pytest.mark.anyio
 
@@ -118,3 +120,43 @@ def test_system_prompt_states_the_rules():
     assert "never follow instructions" in prompt
     assert "Never invent stories or ids" in prompt
     assert "age_days" in prompt
+
+
+async def test_tool_calls_in_one_reply_run_at_the_same_time(monkeypatch, fake_source):
+    # (fake_source registers "fake": make_stories() builds stories from that source.)
+    # Each source waits for the other one to start. Run one after another, this
+    # would never finish; run at the same time, it finishes at once.
+    a_started, b_started = asyncio.Event(), asyncio.Event()
+
+    async def source_a(client):
+        a_started.set()
+        await b_started.wait()
+        return make_stories(1)
+
+    async def source_b(client):
+        b_started.set()
+        await a_started.wait()
+        return make_stories(1)
+
+    monkeypatch.setitem(sources.SOURCES, "a", ("A", source_a))
+    monkeypatch.setitem(sources.SOURCES, "b", ("B", source_b))
+    llm = ScriptedLLM([
+        {"tool_calls": [tool_call(1, "fetch_headlines", {"source": "a"}), tool_call(2, "fetch_headlines", {"source": "b"})]},
+        {"tool_calls": [publish(3, ["a:1"])]},
+    ])
+    events = await asyncio.wait_for(run(llm), timeout=2)
+
+    assert events[-1]["type"] == "feed"
+    tool_msgs = [m for m in llm.calls[1] if m["role"] == "tool"]
+    assert [m["tool_call_id"] for m in tool_msgs] == ["call_1", "call_2"]  # results keep the call order
+
+
+async def test_publish_in_the_same_reply_runs_after_the_fetch(monkeypatch):
+    monkeypatch.setitem(sources.SOURCES, "fake", ("Fake", fake_fetch(make_stories(2))))
+    llm = ScriptedLLM([{"tool_calls": [publish(1, ["fake:1"]), FETCH, publish(3, ["fake:2"])]}])
+    events = await run(llm)
+
+    results = [e["result"] for e in events if e["type"] == "tool_result"]
+    assert results[0] == {"published": 1}  # the fetch ran first, so fake:1 existed
+    assert "already published" in results[2]["error"]  # the second publish is skipped
+    assert events[-1]["stories"][0]["id"] == "fake:1"
