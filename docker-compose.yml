@@ -1,0 +1,9 @@
+services:
+  backend:
+    build: ./backend
+    # Your OpenRouter key goes into the container from .env (gitignored).
+    env_file:
+      - .env
+    ports:
+      # Bound to 127.0.0.1 so only this machine can reach the backend.
+      - "127.0.0.1:8000:8000"

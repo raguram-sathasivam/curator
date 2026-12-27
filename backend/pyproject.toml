@@ -1,0 +1,10 @@
+[project]
+name = "curator-backend"
+version = "0.1.0"
+description = "Agent backend for the Curator Chrome extension"
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi>=0.115",
+    "httpx>=0.29.0",
+    "uvicorn>=0.32",
+]

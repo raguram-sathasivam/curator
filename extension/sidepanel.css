@@ -1,0 +1,82 @@
+body {
+  font-family: system-ui, sans-serif;
+  margin: 16px;
+}
+
+h1 {
+  font-size: 1.2rem;
+  margin: 0 0 8px;
+}
+
+h2 {
+  font-size: 1rem;
+  margin: 20px 0 8px;
+}
+
+#status {
+  color: #555;
+}
+
+#error {
+  color: #b00020;
+}
+
+#ask {
+  display: flex;
+  gap: 8px;
+}
+
+#question {
+  flex: 1;
+  padding: 4px 6px;
+}
+
+#feed,
+#chain {
+  padding-left: 0;
+  list-style: none;
+}
+
+#feed li {
+  margin: 10px 0;
+}
+
+.reason {
+  display: block;
+  font-size: 0.9em;
+  color: #444;
+}
+
+.source {
+  font-size: 0.8em;
+  color: #777;
+}
+
+#chain li {
+  margin: 6px 0;
+  padding: 6px 8px;
+  border-left: 3px solid #ccc;
+  font-size: 0.9em;
+}
+
+#chain li.llm_call { border-color: #888; color: #555; }
+#chain li.assistant { border-color: #3367d6; }
+#chain li.tool_call { border-color: #e08a00; }
+#chain li.tool_result { border-color: #2e7d32; }
+#chain li.reminder { border-color: #9c27b0; }
+#chain li.is-error { border-color: #b00020; }
+
+.label {
+  font-weight: 600;
+  margin-right: 4px;
+}
+
+pre {
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 0.85em;
+  background: #f5f5f5;
+  padding: 6px;
+  max-height: 300px;
+  overflow: auto;
+}

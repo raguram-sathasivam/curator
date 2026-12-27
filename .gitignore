@@ -1,0 +1,14 @@
+# secrets
+.env
+
+# local data (SQLite database, later milestones)
+data/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# OS
+.DS_Store

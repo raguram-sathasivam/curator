@@ -1,0 +1,9 @@
+"""Every limit Curator uses, in one place."""
+
+MAX_LLM_CALLS = 12             # LLM calls per run; the run stops after this many
+MAX_HEADLINES_PER_SOURCE = 20  # headlines the LLM sees from one source
+MAX_TITLE_CHARS = 200          # longer titles are cut before the LLM sees them
+MAX_FEED_STORIES = 10          # stories in the final feed
+MAX_REASON_CHARS = 200         # the one-line reason per story
+HTTP_TIMEOUT_SECONDS = 10      # per request to a news site
+LLM_TIMEOUT_SECONDS = 60       # per request to OpenRouter
