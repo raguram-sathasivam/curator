@@ -146,7 +146,7 @@ All limits are in `backend/app/limits.py`:
 | Recent stories | ≤ 3 days old; older only if exceptionally relevant (`age_days` is computed in code) |
 | Article text given to the LLM | 3,000 chars |
 | Article download | 2 MB, 5 redirects |
-| Timeouts | 10 s per news site, 60 s per LLM call (one retry on 429/5xx/network errors) |
+| Timeouts | 15 s per news site, 60 s per LLM call (one retry on 429/5xx/network errors) |
 
 ## Data
 

@@ -11,6 +11,6 @@ MAX_ARTICLE_CHARS = 3000               # article text the LLM gets from read_art
 MAX_ARTICLE_DOWNLOAD_BYTES = 2_000_000 # stop downloading a page after this much
 MAX_REDIRECTS = 5                      # redirects read_article follows (each one re-checked)
 MAX_FEEDBACK_TOPIC_CHARS = 80          # length of a feedback topic (votes, publish_feed)
-HTTP_TIMEOUT_SECONDS = 10              # per request to a news site
+HTTP_TIMEOUT_SECONDS = 15              # per request to a news site (the HN API can take 6-8 s)
 LLM_TIMEOUT_SECONDS = 60               # per request to OpenRouter
 LLM_RETRY_DELAY_SECONDS = 2            # wait before the single retry on 429/5xx/network errors
